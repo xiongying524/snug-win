@@ -33,7 +33,10 @@ public sealed class UUSensor
 
     public UUSensor()
     {
-        _controllers = new ControllerTableProbe(ReadControllers);
+        _controllers = new ControllerTableProbe(
+            ReadControllers,
+            maxAge: TimeSpan.FromSeconds(10),
+            preserveOnTransientUnreadable: true);
         _serverWatch = new UUProcessWatch(() => FindProcessPid("GameViewerServer"), IsProcessAlive);
         _clientWatch = new UUProcessWatch(() => FindProcessPid("GameViewer"), IsProcessAlive);
     }

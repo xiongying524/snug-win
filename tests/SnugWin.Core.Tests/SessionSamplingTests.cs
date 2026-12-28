@@ -377,6 +377,42 @@ public sealed class SessionSamplingTests
         Assert.True(gate.TryBeginWakeAt(42, TimeSpan.FromSeconds(26)));
     }
 
+    [Fact]
+    public void ControllerTableProbe_PreservesCachedControllersOnTransientUnreadable_ButAppliesExplicitDisconnect()
+    {
+        var phone = ControllerTable.FromNames("iPhone");
+        int call = 0;
+        double clockSec = 0;
+
+        var probe = new ControllerTableProbe(
+            (_, _) => Interlocked.Increment(ref call) switch
+            {
+                1 => phone,
+                2 => ControllerTable.Unreadable,
+                _ => ControllerTable.Unrecognized
+            },
+            monotonicNow: () => TimeSpan.FromSeconds(Volatile.Read(ref clockSec)),
+            maxAge: TimeSpan.FromSeconds(10),
+            preserveOnTransientUnreadable: true);
+
+        Assert.True(SpinWait.SpinUntil(
+            () => ReferenceEquals(probe.PollAt(42, TimeSpan.FromSeconds(0)), phone),
+            TestTimeout));
+
+        Volatile.Write(ref clockSec, 3);
+        Assert.True(SpinWait.SpinUntil(() =>
+        {
+            var r = probe.PollAt(42, TimeSpan.FromSeconds(3));
+            return Volatile.Read(ref call) >= 2 && ReferenceEquals(r, phone);
+        }, TestTimeout));
+        Assert.Same(phone, probe.PollAt(42, TimeSpan.FromSeconds(3.5)));
+
+        Volatile.Write(ref clockSec, 6);
+        Assert.True(SpinWait.SpinUntil(
+            () => ReferenceEquals(probe.PollAt(42, TimeSpan.FromSeconds(6)), ControllerTable.Unrecognized),
+            TestTimeout));
+    }
+
     private static IReadOnlyList<SessionTransition> Sample(RemoteSession session, StreamLogActivityTracker log,
         double seconds, long bytes, ControllerTable? controllers = null)
     {
