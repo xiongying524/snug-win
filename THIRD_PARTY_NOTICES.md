@@ -13,6 +13,11 @@ SnugWin incorporates or relies on the following third-party projects and data:
    - License: MIT License
    - Usage: Windows IddCx indirect virtual display driver and IPC protocol (`\\.\pipe\virtualdisplaydriver`). Binary MSI/installer packages are not committed to git and are verified via SHA256 and certificate thumbprint during installation.
 
-3. **.NET Runtime / WPF / xUnit**
+3. **nomi-san/parsec-vdd**
+   - URL: https://github.com/nomi-san/parsec-vdd
+   - License: MIT License
+   - Usage: Reference for the Parsec Virtual Display Driver (`Root\Parsec\VDA`) device interface GUID, IOCTL codes, and `HKLM\SOFTWARE\Parsec\vdd` custom mode registry layout used by the optional Parsec VDD fallback backend (`ParsecVddClient` / `ParsecPhoneDisplayService`).
+
+4. **.NET Runtime / WPF / xUnit**
    - License: MIT License / Apache-2.0
    - Copyright (c) .NET Foundation and Contributors.

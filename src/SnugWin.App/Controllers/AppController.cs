@@ -30,7 +30,7 @@ public sealed class AppController : ILogSink
     private readonly Dispatcher _dispatcher;
     private readonly SnugPaths _paths;
     private readonly JsonFileStore<AppConfig> _configStore;
-    private readonly PhoneDisplayService _displays;
+    private readonly IWindowsPhoneDisplays _displays;
     private readonly WindowService _windows;
     private readonly AppService _apps;
     private readonly TouchHookService _touchHook;
@@ -127,7 +127,9 @@ public sealed class AppController : ILogSink
         set => _touchHook.RequireInjectedFlag = value;
     }
 
-    public bool IsDriverPipeAvailable => VirtualDisplayIpcClient.IsDriverPipeAvailable();
+    public bool IsDriverPipeAvailable => _displays.IsDriverReady;
+    public string ActiveDriverName => _displays.DriverDisplayName;
+    public bool IsUsingParsecVdd => _displays is ParsecPhoneDisplayService;
     public bool IsElevated => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
     public string LogDirectory => _paths.LogDirectory;
     public bool IsPhoneScreenReady => _desks.IsAnyReady;
@@ -180,7 +182,11 @@ public sealed class AppController : ILogSink
         _config = _config.ResolveCatalog(Catalog);
         _configStore.Save(_config);
 
-        _displays = new PhoneDisplayService(paths: _paths);
+        _displays = VirtualDisplayIpcClient.IsDriverPipeAvailable()
+            ? new PhoneDisplayService(paths: _paths)
+            : (ParsecVddClient.IsDriverAvailable()
+                ? new ParsecPhoneDisplayService(paths: _paths)
+                : new PhoneDisplayService(paths: _paths));
         _windows = new WindowService();
         _apps = new AppService(_windows);
         _touchHook = new TouchHookService();
@@ -222,7 +228,7 @@ public sealed class AppController : ILogSink
 
     public async void Start()
     {
-        Log.Info($"SnugWin 启动（权限：{(IsElevated ? "管理员" : "普通用户")}，驱动管道：{(IsDriverPipeAvailable ? "就绪" : "未检测到")}）");
+        Log.Info($"SnugWin 启动（权限：{(IsElevated ? "管理员" : "普通用户")}，驱动：{(IsDriverPipeAvailable ? ActiveDriverName : "未检测到")}）");
         _activityWatch.Start();
         await _displays.CleanupOrphansAsync();
         _ = Task.Run(() =>

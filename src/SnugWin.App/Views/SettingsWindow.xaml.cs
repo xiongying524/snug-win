@@ -124,7 +124,8 @@ public partial class SettingsWindow : Window
         {
             VersionBadgeText.Text = $"v{_controller.CurrentVersion}";
             string pkgLabel = _controller.PackageKind == ReleasePackageKind.SelfContained ? "自包含版" : "框架依赖版";
-            AboutVersionText.Text = $"当前版本：v{_controller.CurrentVersion}（{pkgLabel}）";
+            string driverTag = _controller.IsUsingParsecVdd ? " · Parsec VDD 适配版" : "";
+            AboutVersionText.Text = $"当前版本：v{_controller.CurrentVersion}（{pkgLabel}{driverTag}）";
 
             StatusText.Text = _controller.GetStatusSummary();
             bool hasRemoteWarning = _controller.ScreensUnseenBy is not null;
@@ -136,8 +137,8 @@ public partial class SettingsWindow : Window
 
             bool pipeOk = _controller.IsDriverPipeAvailable;
             DiagPipeText.Text = pipeOk
-                ? @"已连接命名管道 \\.\pipe\virtualdisplaydriver"
-                : @"未检测到命名管道 \\.\pipe\virtualdisplaydriver";
+                ? $"已连接 {_controller.ActiveDriverName}"
+                : @"未检测到命名管道 \\.\pipe\virtualdisplaydriver（或 Parsec VDD）";
 
             DiagAlertDot.Visibility = pipeOk ? Visibility.Collapsed : Visibility.Visible;
 

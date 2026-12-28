@@ -14,8 +14,10 @@ internal interface IVirtualDisplayState
     Task<IReadOnlyList<VddMonitor>?> ReadStateAsync(CancellationToken ct);
 }
 
-public sealed class PhoneDisplayService : IPhoneDisplays, IAsyncDisposable
+public sealed class PhoneDisplayService : IWindowsPhoneDisplays
 {
+    public bool IsDriverReady => _isPipeAvailable();
+    public string DriverDisplayName => @"virtual-display-rs（\\.\pipe\virtualdisplaydriver）";
     private sealed record Screen(
         CherryMonitor Target,
         ScreenFit Fit,
