@@ -11,11 +11,17 @@ public sealed class StreamLogActivityTracker
     public static readonly TimeSpan AdvancePairMaxGap = TimeSpan.FromSeconds(3.0);
     public static readonly TimeSpan ActiveHoldWindow = TimeSpan.FromSeconds(2.0);
 
+    private readonly TimeSpan _connectedHoldWindow;
     private int? _serverPid;
     private long? _lastBytes;
     private DateTimeOffset _lastReadAt;
     private DateTimeOffset? _lastAdvance;
     private bool _continuous;
+
+    public StreamLogActivityTracker(TimeSpan? connectedHoldWindow = null)
+    {
+        _connectedHoldWindow = connectedHoldWindow ?? ActiveHoldWindow;
+    }
 
     public void Reset()
     {
@@ -47,7 +53,10 @@ public sealed class StreamLogActivityTracker
         _lastBytes = bytes;
         _lastReadAt = now;
         if (previous is null || bytes == previous)
-            return _continuous && now - _lastAdvance < ActiveHoldWindow;
+        {
+            var hold = wasConnected ? _connectedHoldWindow : ActiveHoldWindow;
+            return _continuous && _lastAdvance is { } lastAdv && now - lastAdv < hold;
+        }
 
         if (sampleGap > AdvancePairMaxGap)
         {
@@ -57,7 +66,10 @@ public sealed class StreamLogActivityTracker
             return wasConnected ? true : null;
         }
 
-        _continuous = _lastAdvance is { } last && now - last <= AdvancePairMaxGap;
+        var maxGap = wasConnected && _connectedHoldWindow > AdvancePairMaxGap
+            ? _connectedHoldWindow
+            : AdvancePairMaxGap;
+        _continuous = _lastAdvance is { } last && now - last <= maxGap;
         _lastAdvance = now;
         return _continuous;
     }

@@ -22,7 +22,7 @@ public sealed class UUSensor
 {
     private readonly ControllerTableProbe _controllers;
     private readonly ControllerWakeGate _wakeGate = new();
-    private readonly StreamLogActivityTracker _streamLog = new();
+    private readonly StreamLogActivityTracker _streamLog = new(connectedHoldWindow: TimeSpan.FromSeconds(15));
     private readonly UUProcessWatch _serverWatch;
     private readonly UUProcessWatch _clientWatch;
     private readonly HashSet<string> _logFiles = new(StringComparer.OrdinalIgnoreCase);
