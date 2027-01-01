@@ -104,14 +104,44 @@ public sealed class ParsecPhoneDisplayService : IWindowsPhoneDisplays
 
         try
         {
+            var (basePxW, basePxH) = fit.PixelSize(fit.BaseWidth);
+            var attachTimer = Stopwatch.StartNew();
+            var sinceAttach = Stopwatch.StartNew();
+            bool triedAttach = false;
+
             MonitorSnapshot? arrived = await PollAsync(() =>
             {
                 var active = ActiveDisplays();
-                return active.FirstOrDefault(m =>
+                var found = active.FirstOrDefault(m =>
                     IsParsecMonitor(m)
                     && !m.IsPrimary
                     && m.HasDedicatedTarget
                     && !beforeDevices.Contains(m.DeviceName));
+                if (found is not null) return found;
+
+                // If Windows recalled a "Second screen only" topology for this display combo,
+                // Parsec temporarily steals Primary and detaches the real monitor; switch back to Extend immediately.
+                bool parsecStolePrimary = active.Any(m => IsParsecMonitor(m) && m.IsPrimary);
+                if (parsecStolePrimary && (!triedAttach || sinceAttach.ElapsedMilliseconds >= 1500))
+                {
+                    triedAttach = true;
+                    sinceAttach.Restart();
+                    int err = Win32.SetDisplayConfig(0, [], 0, [], Win32.SDC_TOPOLOGY_EXTEND | Win32.SDC_APPLY);
+                    Log.Info($"检测到 Parsec 虚拟屏独占主屏，已自动切换回扩展模式（SetDisplayConfig={err}）");
+                    return null;
+                }
+
+                // In single-monitor mode or when Windows remembers the virtual display as detached,
+                // explicitly attach the newly arrived Parsec target path to the desktop (Extend).
+                if (attachTimer.ElapsedMilliseconds >= 1200 && (!triedAttach || sinceAttach.ElapsedMilliseconds >= 2000))
+                {
+                    triedAttach = true;
+                    sinceAttach.Restart();
+                    string? attached = DisplayConfigService.TryAttachParsecDisplay(basePxW, basePxH);
+                    if (attached is not null)
+                        Log.Info($"已通过 CCD 主动挂载 Parsec 虚拟屏 {attached}（{basePxW}x{basePxH}）");
+                }
+                return null;
             }, OnlineTimeout, ct).ConfigureAwait(false);
 
             if (arrived is null)

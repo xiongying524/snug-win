@@ -152,6 +152,9 @@ public static unsafe class DisplayConfigService
     internal static string? TryAttachVirtualDisplay(CherryMonitor target, int width, int height) =>
         CcdTopology.Query(Win32.QDC_ALL_PATHS)?.Attach(target, width, height);
 
+    internal static string? TryAttachParsecDisplay(int width, int height) =>
+        CcdTopology.Query(Win32.QDC_ALL_PATHS)?.AttachParsec(width, height);
+
     public static bool HasDisplayMode(string deviceName, int pixelWidth, int pixelHeight)
     {
         var dm = new Win32.DEVMODE { dmSize = (ushort)Marshal.SizeOf<Win32.DEVMODE>() };

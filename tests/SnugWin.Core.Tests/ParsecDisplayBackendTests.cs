@@ -1,6 +1,9 @@
+using System;
+using System.IO;
 using System.Linq;
 using SnugWin.Core.PhoneScreen;
 using SnugWin.Windows.Display;
+using SnugWin.Windows.Sensing;
 using Xunit;
 
 namespace SnugWin.Core.Tests;
@@ -30,5 +33,26 @@ public sealed class ParsecDisplayBackendTests
         Assert.Equal(1080, ParsecPhoneDisplayService.ResolveRegisteredWidth(registered, 540, 1080));
         Assert.Equal(1080, ParsecPhoneDisplayService.ResolveRegisteredWidth(registered, 540, 1400));
         Assert.Equal(540, ParsecPhoneDisplayService.ResolveRegisteredWidth([], 540, 700));
+    }
+
+    [Fact]
+    public void UUSensor_ReadLiveLength_ReadsSizeWhileAnotherWriterKeepsFileOpen()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"snug-live-{Guid.NewGuid():N}.slog");
+        try
+        {
+            using var writer = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+            writer.Write(new byte[128]);
+            writer.Flush(flushToDisk: true);
+            Assert.Equal(128, UUSensor.ReadLiveLength(new FileInfo(path)));
+
+            writer.Write(new byte[64]);
+            writer.Flush(flushToDisk: true);
+            Assert.Equal(192, UUSensor.ReadLiveLength(new FileInfo(path)));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 }

@@ -73,6 +73,50 @@ internal sealed unsafe record CcdTopology(Win32.DISPLAYCONFIG_PATH_INFO[] Paths,
         return name;
     }
 
+    public string? AttachParsec(int width, int height)
+    {
+        var active = Paths.Where(IsActive).ToList();
+        if (active.Count == 0 || active.Any(p => !HasSourceMode(p))) return null;
+        var desired = FindDetachedParsecPath(active);
+        if (desired is not { } path) return null;
+        string name = SourceName(path.sourceInfo);
+        if (name.Length == 0) return null;
+
+        var latestActive = Query(Win32.QDC_ONLY_ACTIVE_PATHS)?.Paths.Where(IsActive).ToList();
+        if (latestActive is null || !SameActivePaths(active, latestActive))
+            return null;
+
+        var rightmost = active.Select(p => Modes[p.sourceInfo.modeInfoIdx].info.sourceMode)
+            .MaxBy(s => (long)s.position.X + s.width);
+        var position = new Win32.POINT { X = checked(rightmost.position.X + (int)rightmost.width), Y = rightmost.position.Y };
+        var mode = new Win32.DISPLAYCONFIG_MODE_INFO
+        {
+            infoType = 1,
+            adapterId = path.sourceInfo.adapterId,
+            id = path.sourceInfo.id,
+            info = new() { sourceMode = new() { width = (uint)width, height = (uint)height, pixelFormat = 4, position = position } }
+        };
+        path.sourceInfo.modeInfoIdx = (uint)Modes.Length;
+        path.targetInfo.modeInfoIdx = uint.MaxValue;
+        path.flags |= Win32.DISPLAYCONFIG_PATH_ACTIVE;
+        active.Add(path);
+
+        var nextPaths = active.ToArray();
+        Win32.DISPLAYCONFIG_MODE_INFO[] nextModes = [.. Modes, mode];
+        int error = Win32.SetDisplayConfig((uint)nextPaths.Length, nextPaths, (uint)nextModes.Length,
+            nextModes, Win32.SDC_USE_SUPPLIED_DISPLAY_CONFIG | Win32.SDC_APPLY);
+        if (error != 0)
+        {
+            error = Win32.SetDisplayConfig((uint)nextPaths.Length, nextPaths, (uint)nextModes.Length,
+                nextModes, Win32.SDC_USE_SUPPLIED_DISPLAY_CONFIG | Win32.SDC_APPLY | Win32.SDC_ALLOW_CHANGES);
+        }
+        if (error != 0)
+        {
+            error = Win32.SetDisplayConfig(0, [], 0, [], Win32.SDC_TOPOLOGY_EXTEND | Win32.SDC_APPLY);
+        }
+        return error == 0 ? name : null;
+    }
+
     public bool Place(IReadOnlyDictionary<string, Win32.POINT> devicePositions)
     {
         if (devicePositions.Count == 0) return false;
@@ -142,6 +186,25 @@ internal sealed unsafe record CcdTopology(Win32.DISPLAYCONFIG_PATH_INFO[] Paths,
             if (!inspected.Add((path.targetInfo.adapterId, path.targetInfo.id))) continue;
             if (CherryMonitorIdentity.FromInterface(TargetName(path.targetInfo).Path) == monitor)
                 return path;
+        }
+        return null;
+    }
+
+    private Win32.DISPLAYCONFIG_PATH_INFO? FindDetachedParsecPath(List<Win32.DISPLAYCONFIG_PATH_INFO> active)
+    {
+        var inspected = new HashSet<(Win32.LUID, uint)>();
+        foreach (var path in Paths)
+        {
+            if (IsActive(path) || path.targetInfo.targetAvailable == 0) continue;
+            if (!path.sourceInfo.adapterId.Equals(path.targetInfo.adapterId)) continue;
+            if (active.Any(p => SameSource(p.sourceInfo, path.sourceInfo) || SameTarget(p.targetInfo, path.targetInfo))) continue;
+            if (!inspected.Add((path.targetInfo.adapterId, path.targetInfo.id))) continue;
+            var (friendly, targetPath) = TargetName(path.targetInfo);
+            if (targetPath.Contains("PSCCDD0", StringComparison.OrdinalIgnoreCase)
+                || friendly.Contains("Parsec", StringComparison.OrdinalIgnoreCase))
+            {
+                return path;
+            }
         }
         return null;
     }

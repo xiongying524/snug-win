@@ -207,7 +207,26 @@ public sealed class UUSensor
             _logFiles.Clear();
             _logFiles.UnionWith(names);
         }
-        return files.Length == 0 ? null : files.Sum(f => f.Length);
+        return files.Length == 0 ? null : files.Sum(ReadLiveLength);
+    }
+
+    /// <summary>
+    /// NTFS updates the size cached in the directory entry lazily while another process keeps the
+    /// file open, so <see cref="FileInfo.Length"/> from enumeration can stay frozen for the whole
+    /// session. Opening a shared handle returns the live size.
+    /// </summary>
+    internal static long ReadLiveLength(FileInfo file)
+    {
+        try
+        {
+            using var fs = new FileStream(file.FullName, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete, bufferSize: 1, FileOptions.None);
+            return fs.Length;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return file.Length;
+        }
     }
 
     private static string? ResolveServerLogDir(int serverPid)
